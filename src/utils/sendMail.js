@@ -3,15 +3,14 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
-export const sendEmail = async ({ to, subject, html }) => {
+export const sendEmail = async (options) => {
   const port = Number(process.env.SMTP_PORT);
 
   if (
     !process.env.SMTP_HOST ||
     !port ||
     !process.env.SMTP_USER ||
-    !process.env.SMTP_PASSWORD ||
-    !process.env.SMTP_FROM
+    !process.env.SMTP_PASSWORD
   ) {
     throw new Error('SMTP settings are incomplete');
   }
@@ -26,10 +25,5 @@ export const sendEmail = async ({ to, subject, html }) => {
     },
   });
 
-  return transporter.sendMail({
-    from: process.env.SMTP_FROM,
-    to,
-    subject,
-    html,
-  });
+  return transporter.sendMail(options);
 };
