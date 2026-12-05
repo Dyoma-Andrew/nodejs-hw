@@ -1,9 +1,13 @@
 import bcrypt from 'bcrypt';
 import createHttpError from 'http-errors';
 import { isValidObjectId } from 'mongoose';
+import Handlebars from 'handlebars';
+import jwt from 'jsonwebtoken';
+import { readFile } from 'node:fs/promises';
 import { User } from '../models/user.js';
 import { Session } from '../models/session.js';
 import { createSession, setSessionCookies } from '../services/auth.js';
+import { sendEmail } from '../utils/sendMail.js';
 
 const clearSessionCookies = (res) => {
   const cookieOptions = {
@@ -92,6 +96,89 @@ export const logoutUser = async (req, res, next) => {
 
     clearSessionCookies(res);
     res.status(204).end();
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const requestResetEmail = async (req, res, next) => {
+  try {
+    const user = await User.findOne({ email: req.body.email });
+    if (!user) {
+      res.status(200).json({
+        message: 'Password reset email sent successfully',
+      });
+      return;
+    }
+
+    const token = jwt.sign(
+      { email: user.email },
+      process.env.JWT_SECRET,
+      { subject: user._id.toString(), expiresIn: '15m' },
+    );
+    const frontendDomain = process.env.FRONTEND_DOMAIN?.replace(/\/+$/, '');
+    if (!frontendDomain) {
+      throw new Error('FRONTEND_DOMAIN is not configured');
+    }
+
+    const resetPasswordUrl = `${frontendDomain}/reset-password?token=${encodeURIComponent(token)}`;
+    const templateSource = await readFile(
+      new URL('../templates/reset-password-email.html', import.meta.url),
+      'utf8',
+    );
+    const html = Handlebars.compile(templateSource)({
+      username: user.username,
+      resetPasswordUrl,
+    });
+
+    try {
+      await sendEmail({
+        to: user.email,
+        subject: 'Reset your password',
+        html,
+      });
+    } catch {
+      throw createHttpError(
+        500,
+        'Failed to send the email, please try again later.',
+      );
+    }
+
+    res.status(200).json({
+      message: 'Password reset email sent successfully',
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const resetPassword = async (req, res, next) => {
+  try {
+    let payload;
+    try {
+      payload = jwt.verify(req.body.token, process.env.JWT_SECRET);
+    } catch {
+      throw createHttpError(401, 'Invalid or expired token');
+    }
+
+    if (
+      typeof payload !== 'object' ||
+      !payload.sub ||
+      !payload.email ||
+      !isValidObjectId(payload.sub)
+    ) {
+      throw createHttpError(401, 'Invalid or expired token');
+    }
+
+    const user = await User.findOne({ _id: payload.sub, email: payload.email });
+    if (!user) {
+      throw createHttpError(404, 'User not found');
+    }
+
+    user.password = await bcrypt.hash(req.body.password, 10);
+    await user.save();
+
+    res.status(200).json({ message: 'Password reset successfully' });
   } catch (error) {
     next(error);
   }
