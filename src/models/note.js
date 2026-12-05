@@ -9,12 +9,11 @@ const noteSchema = new mongoose.Schema(
       type: String,
       enum: TAGS,
       default: 'Todo',
-      index: true,
     },
   },
   { timestamps: true },
 );
 
-const Note = mongoose.model('Note', noteSchema, 'notes');
+noteSchema.index({ tag: 1 });
 
-export default Note;
+export const Note = mongoose.model('Note', noteSchema, 'notes');

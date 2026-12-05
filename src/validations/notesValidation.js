@@ -37,5 +37,5 @@ export const createNoteSchema = {
 
 export const updateNoteSchema = {
   ...noteIdSchema,
-  [Segments.BODY]: noteBodySchema.min(1),
+  [Segments.BODY]: noteBodySchema.or('title', 'content', 'tag'),
 };
