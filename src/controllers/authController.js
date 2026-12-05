@@ -5,6 +5,18 @@ import { User } from '../models/user.js';
 import { Session } from '../models/session.js';
 import { createSession, setSessionCookies } from '../services/auth.js';
 
+const clearSessionCookies = (res) => {
+  const cookieOptions = {
+    httpOnly: true,
+    secure: true,
+    sameSite: 'none',
+  };
+
+  res.clearCookie('sessionId', cookieOptions);
+  res.clearCookie('accessToken', cookieOptions);
+  res.clearCookie('refreshToken', cookieOptions);
+};
+
 export const registerUser = async (req, res, next) => {
   try {
     const existingUser = await User.findOne({ email: req.body.email });
@@ -56,6 +68,8 @@ export const refreshUserSession = async (req, res, next) => {
     }
 
     if (session.refreshTokenValidUntil <= new Date()) {
+      await Session.deleteOne({ _id: session._id });
+      clearSessionCookies(res);
       throw createHttpError(401, 'Session token expired');
     }
 
@@ -76,15 +90,7 @@ export const logoutUser = async (req, res, next) => {
       await Session.findByIdAndDelete(sessionId);
     }
 
-    const cookieOptions = {
-      httpOnly: true,
-      secure: true,
-      sameSite: 'none',
-    };
-
-    res.clearCookie('sessionId', cookieOptions);
-    res.clearCookie('accessToken', cookieOptions);
-    res.clearCookie('refreshToken', cookieOptions);
+    clearSessionCookies(res);
     res.status(204).end();
   } catch (error) {
     next(error);
